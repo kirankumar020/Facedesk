@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.sqlite*
+*.db
+*.db-*
+*.csv
+*.jpg
+*.jpeg
+*.png
+*.npy
+*.npz
+trainer.yml
+dataset/
+faces/
+samples/
+.env
+.env.*
