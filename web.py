@@ -1,4 +1,4 @@
-"""Local dashboard. Run with python web.py."""
+"""Run locally with python web.py. Render uses wsgi.py."""
 import csv
 import io
 import os
@@ -6,18 +6,29 @@ import re
 import secrets
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import cv2
 import numpy as np
-from flask import Flask, Response, abort, render_template, request
+from flask import Flask, Response, abort, redirect, render_template, request, session as login
 from attendance import Register, Streak, detect
 
 
-def create_app(path):
+def create_app(path, *, hosted=False):
     app = Flask(__name__)
     app.config.update(TRUSTED_HOSTS=["localhost", "127.0.0.1"], MAX_CONTENT_LENGTH=600000)
+    if hosted:
+        password = os.environ.get("FACEDESK_PASSWORD", "")
+        host = os.environ.get("RENDER_EXTERNAL_HOSTNAME")
+        if not host or len(password.strip()) < 16:
+            raise RuntimeError("Set RENDER_EXTERNAL_HOSTNAME and a FACEDESK_PASSWORD of at least 16 characters.")
+        app.config.update(TRUSTED_HOSTS=[host], SECRET_KEY=secrets.token_hex(32),
+                          SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True,
+                          SESSION_COOKIE_SAMESITE="Lax", PERMANENT_SESSION_LIFETIME=timedelta(hours=2),
+                          SESSION_REFRESH_EACH_REQUEST=False)
+        cv2.setNumThreads(1)
+        failures = []
     book = Register(path, shared=True)
     # Serialize access to the shared camera session, recognizer and SQLite connection.
     lock = threading.Lock()
@@ -25,21 +36,68 @@ def create_app(path):
     session = {}
 
     @app.before_request
-    def local_only():
+    def protect_routes():
+        if request.routing_exception is not None:
+            # Preserve Flask's rejection of untrusted hosts and invalid routes.
+            return
+        if request.endpoint in ("health", "static"):
+            return
+        if hosted and request.method == "POST" and request.headers.get("Origin") != "https://" + host:
+            abort(403)
+        if request.endpoint == "sign_in":
+            return
+        if hosted and not login.get("operator"):
+            if request.path == "/":
+                return redirect("/login")
+            return dict(error="Sign in again."), 401
         if request.headers.get("Sec-Fetch-Site") not in (None, "none", "same-origin"):
             abort(403)
-        if request.method == "POST" and request.headers.get("X-Campus") != "1":
+        if request.method == "POST" and request.endpoint != "sign_out" and request.headers.get("X-Campus") != "1":
             abort(403)
 
     @app.after_request
     def headers(response):
         response.headers["Cache-Control"] = "no-store"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; object-src 'none'"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; base-uri 'none'"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Permissions-Policy"] = "camera=(self), microphone=()"
         return response
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    if hosted:
+        @app.route("/login", methods=["GET", "POST"])
+        def sign_in():
+            if request.method == "GET":
+                return render_template("login.html")
+            attempt = request.form.get("password", "")
+            with lock:
+                now = time.monotonic()
+                failures[:] = [t for t in failures if now - t < 60]
+                if len(failures) >= 10:
+                    return render_template("login.html", error="Too many attempts. Wait one minute."), 429
+                if not secrets.compare_digest(attempt.encode(), password.encode()):
+                    failures.append(now)
+                    return render_template("login.html", error="Incorrect password."), 401
+                failures.clear()
+            login.clear()
+            login.permanent = True
+            login["operator"] = secrets.token_hex(16)
+            return redirect("/")
+
+        @app.post("/logout")
+        def sign_out():
+            with lock:
+                if session.get("owner") == login.get("operator"):
+                    session.clear()
+            login.clear()
+            return redirect("/login")
 
     @app.get("/")
     def index():
-        return render_template("index.html")
+        return render_template("index.html", hosted=hosted)
 
     @app.get("/data")
     def data():
@@ -60,6 +118,10 @@ def create_app(path):
     @app.post("/start")
     def start():
         info = request.get_json()
+        if not isinstance(info, dict) or info.get("mode") not in ("register", "attendance"):
+            return dict(error="Select registration or attendance."), 400
+        if hosted and info.get("cloudConsent") is not True:
+            return dict(error="Confirm permission for hosted camera processing."), 400
         with lock:
             person = None
             if info.get("mode") == "register":
@@ -75,7 +137,7 @@ def create_app(path):
             elif not book.students:
                 return dict(error="Register a student first."), 400
             session.clear()
-            session.update(token=secrets.token_hex(16), person=person, samples=[], streak=Streak(),
+            session.update(token=secrets.token_hex(16), owner=login.get("operator"), person=person, samples=[], streak=Streak(),
                            last=0, day=datetime.now().date())
             return dict(token=session["token"])
 
@@ -90,9 +152,12 @@ def create_app(path):
     def frame():
         raw = request.get_data()
         with lock:
-            if not session or request.headers.get("X-Token") != session["token"]:
+            if not session or request.headers.get("X-Token") != session["token"] or session["owner"] != login.get("operator"):
                 return dict(error="Session ended. Start the camera again."), 409
-            image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR) if raw else None
+            try:
+                image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR) if raw else None
+            except cv2.error:
+                image = None
             if image is None:
                 return dict(error="Invalid camera frame."), 400
             faces = detect(image, detector)

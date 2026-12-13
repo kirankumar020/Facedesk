@@ -1,4 +1,12 @@
 *{box-sizing:border-box}
+.login{max-width:430px;margin:12vh auto}
+.login article{padding:32px}
+.login strong{color:#116953;margin-bottom:24px}
+.login p{margin:12px 0}
+.login button{width:100%}
+.login [role=alert]{color:#a63440}
+.notice{margin-top:18px;padding:14px 18px;border-radius:10px;background:#fff3dd;color:#684308;line-height:1.5}
+@media(max-width:520px){body[data-hosted=yes] nav{gap:8px}body[data-hosted=yes] nav small{display:none}nav form{margin-left:auto}}
 body{margin:0;background:#f5f7f8;color:#182c37;font:15px "Segoe UI",sans-serif}
 header{background:white;border-bottom:1px solid #dfe5e8}
 nav,main{width:min(1120px,92%);margin:auto}

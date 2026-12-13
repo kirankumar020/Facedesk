@@ -1,6 +1,7 @@
 const $ = selector => document.querySelector(selector);
 const video = $("video"), overlay = $("canvas"), dialog = $("dialog");
 const capture = document.createElement("canvas");
+const hosted = document.body.dataset.hosted === "yes";
 let data, active;
 
 async function api(url, body, token = "") {
@@ -10,6 +11,10 @@ async function api(url, body, token = "") {
     headers: {"X-Campus":"1", "X-Token":token, "Content-Type":jpeg ? "image/jpeg" : "application/json"},
     body: jpeg ? body : JSON.stringify(body)
   } : {});
+  if (hosted && response.status === 401) {
+    location.replace("/login");
+    throw Error("Session expired.");
+  }
   if (!response.headers.get("content-type")?.includes("application/json"))
     throw Error("Server error. Check the Python terminal.");
   const result = await response.json();
@@ -47,7 +52,7 @@ function render() {
 async function refresh() {
   try {
     data = await api("/data");
-    $("#connection").textContent = "Local server";
+    $("#connection").textContent = hosted ? "Online demo" : "Local server";
     $("#connection").className = "online";
     $("#date").textContent = new Date(data.day+"T12:00:00").toLocaleDateString("en-IN",{dateStyle:"full"});
     $("#total").textContent = data.students.length;
@@ -81,6 +86,10 @@ function stop(message = "Camera stopped") {
 
 async function begin(info) {
   if (active) return;
+  if (hosted) {
+    info.cloudConsent = confirm("Camera frames will be sent to Render for face recognition. Does everyone in view agree to this processing?");
+    if (!info.cloudConsent) return;
+  }
   const run = active = {};
   $("#start").disabled = false;
   $("#start").textContent = "Stop camera";
@@ -120,7 +129,7 @@ async function begin(info) {
       $("#status").textContent = result.message;
       if (result.done) {
         stop(result.message);
-        $("form").reset();
+        $("dialog form").reset();
         return refresh();
       }
       if (result.refresh) await refresh();
@@ -133,7 +142,7 @@ async function begin(info) {
 
 $("#add").onclick = () => dialog.showModal();
 $("#cancel").onclick = () => dialog.close();
-$("form").onsubmit = event => {
+$("dialog form").onsubmit = event => {
   event.preventDefault();
   dialog.close();
   begin({mode:"register",roll:$("#roll").value,name:$("#name").value,consent:$("#consent").checked});

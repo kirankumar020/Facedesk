@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sign in · FaceDesk</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="login">
+    <article>
+      <strong>FaceDesk</strong>
+      <h1>Operator sign-in</h1>
+      <p>Private attendance demo. Only the operator should enter the dashboard.</p>
+      <form method="post" action="/login">
+        <label>Demo password<input type="password" name="password" autocomplete="current-password" required autofocus></label>
+        {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+        <button>Sign in</button>
+      </form>
+    </article>
+    <footer>Temporary demo · Records reset when the server stops.</footer>
+  </main>
+</body>
+</html>

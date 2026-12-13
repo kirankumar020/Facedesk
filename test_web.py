@@ -1,9 +1,50 @@
+import os
 import unittest
 from unittest.mock import patch
 
 import cv2
 import numpy as np
 from web import create_app
+
+
+class HostedTests(unittest.TestCase):
+    origin = "https://demo.onrender.com"
+
+    def setUp(self):
+        with patch.dict(os.environ, RENDER_EXTERNAL_HOSTNAME="demo.onrender.com",
+                        FACEDESK_PASSWORD="temporary-test-value"):
+            self.client = create_app(":memory:", hosted=True).test_client()
+
+    def test_no_password_no_server(self):
+        with patch.dict(os.environ, FACEDESK_PASSWORD=""):
+            with self.assertRaises(RuntimeError):
+                create_app(":memory:", hosted=True)
+
+    def test_private_routes(self):
+        for path in ["/data", "/attendance.csv"]:
+            self.assertEqual(self.client.get(path, base_url=self.origin).status_code, 401)
+        for path in ["/frame", "/start", "/stop"]:
+            self.assertEqual(self.client.post(path, base_url=self.origin, headers={"Origin": self.origin}).status_code, 401)
+        self.assertEqual(self.client.get("/", base_url=self.origin).location, "/login")
+        self.assertEqual(self.client.get("/health", base_url=self.origin).status_code, 200)
+        self.assertEqual(self.client.get("/data", base_url="https://other.test").status_code, 400)
+
+    def test_operator(self):
+        headers = {"Origin": self.origin}
+        def post(path, **kwargs):
+            return self.client.post(path, base_url=self.origin, headers=headers, **kwargs)
+        self.assertEqual(post("/login", data={"password": "wrong"}).status_code, 401)
+        response = post("/login", data={"password": "temporary-test-value"})
+        self.assertIn("Secure", response.headers["Set-Cookie"])
+        self.assertEqual(response.location, "/")
+        self.assertIn(b"Temporary demo", self.client.get("/", base_url=self.origin).data)
+        headers["X-Campus"] = "1"
+        info = dict(mode="register", name="Demo", roll="demo", consent=True)
+        self.assertEqual(post("/start", json=info).status_code, 400)
+        info["cloudConsent"] = True
+        self.assertEqual(post("/start", json=info).status_code, 200)
+        self.assertEqual(post("/logout").status_code, 302)
+        self.assertEqual(self.client.get("/data", base_url=self.origin).status_code, 401)
 
 
 class DashboardTests(unittest.TestCase):

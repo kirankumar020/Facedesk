@@ -2,16 +2,20 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Campus · Attendance</title>
+  <title>FaceDesk · Attendance</title>
   <link rel="stylesheet" href="/static/style.css">
   <script defer src="/static/app.js"></script>
 </head>
-<body>
+<body data-hosted="{{ 'yes' if hosted else 'no' }}">
 <header><nav>
-  <strong><svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#146855"/><path d="M8 14v-5h5m10 0h5v5m0 8v5h-5m-10 0H8v-5m5-4 4 4 7-8" fill="none" stroke="white" stroke-width="2.3" stroke-linecap="round"/></svg>Campus</strong>
+  <strong><svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#146855"/><path d="M8 14v-5h5m10 0h5v5m0 8v5h-5m-10 0H8v-5m5-4 4 4 7-8" fill="none" stroke="white" stroke-width="2.3" stroke-linecap="round"/></svg>FaceDesk</strong>
   <span>Attendance</span><small id="connection">Connecting…</small>
+  {% if hosted %}<form method="post" action="/logout"><button>Sign out</button></form>{% endif %}
 </nav></header>
 <main>
+  {% if hosted %}
+  <aside class="notice">Temporary demo · Camera frames go to Render for processing. Use test names and consenting volunteers only. Export CSV before leaving. Records disappear when the server stops.</aside>
+  {% endif %}
   <section class="row intro"><div><p id="date"></p><h1>Attendance overview</h1></div>
     <div class="actions"><a href="/attendance.csv" download><svg width="17" height="17" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Export CSV</a>
     <button id="add">＋ Register student</button></div>
@@ -44,13 +48,13 @@
       <div id="empty"><h3>No students yet</h3><p>Register your first student to get started.</p></div></div>
     </article>
   </section>
-  <footer>Stored on this computer · One check-in per student per day</footer>
+  <footer>{{ 'Temporary server storage' if hosted else 'Stored on this computer' }} · One check-in per student per day</footer>
 </main>
 <dialog><form>
   <h2>Register student</h2><p>Keep only this student in view for all 20 samples.</p>
   <label>Roll number<input id="roll" required maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9_\-]*"></label>
   <label>Student name<input id="name" required maxlength="60"></label>
-  <label class="check"><input type="checkbox" id="consent" required> The student agrees to store 20 face images on this computer for recognition.</label>
+  <label class="check"><input type="checkbox" id="consent" required> The student agrees to store 20 face images {{ 'temporarily in memory on Render' if hosted else 'on this computer' }} for recognition.</label>
   <div class="actions"><button type="button" id="cancel">Cancel</button><button>Start registration</button></div>
 </form></dialog>
 </body></html>

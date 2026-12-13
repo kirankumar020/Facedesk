@@ -1,4 +1,17 @@
-# Face recognition attendance
+# FaceDesk · Face recognition attendance
+
+## Deploy a temporary demo
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/kirankumar020/Facedesk)
+
+1. Follow the button, sign in to Render and review the free web service from `render.yaml`.
+2. Set `FACEDESK_PASSWORD` in Render to a unique, random password of at least 16 characters. Keep it private. No GitHub or Render account password is needed by the app.
+3. Deploy and open the HTTPS address Render assigns. Sign in with the demo password. Register one consenting volunteer with a test name and roll number. Keep bystanders out of the frame.
+4. Start attendance, verify the check-in and export CSV before you leave. Stop the camera and sign out. Sign-out closes your browser session. It does not erase the register. Restart the service to clear all demo records.
+
+**Hosted data is temporary.** The browser sends camera frames to the Render server over HTTPS. SQLite runs in memory, separate from your local database. Face samples, names and attendance disappear when the worker stops, sleeps or redeploys. Downloaded CSV files remain on your device. The service uses Indian Standard Time, one operator password and one active camera session. Starting a new scan replaces the previous one. This is a demo for test data only.
+
+Render uses `wsgi.py`, Gunicorn, headless OpenCV and one worker. The worker shares one in-memory model and database across its threads. The public `/health` endpoint returns only service status. The dashboard, export and camera routes require an operator session. For local development use the original `requirements.txt` and the commands below.
 
 ## Web dashboard
 
